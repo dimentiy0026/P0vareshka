@@ -286,6 +286,9 @@
     document.querySelectorAll('.store-card').forEach((el) => {
       el.classList.toggle('active', el.dataset.store === state.store_id);
     });
+    document.querySelectorAll('.compare-item').forEach((el) => {
+      el.classList.toggle('active', el.dataset.store === state.store_id);
+    });
     document.querySelectorAll('.chip').forEach((el) => {
       const val = Number(el.dataset.budget ?? el.dataset.guests);
       el.classList.toggle('active', val === (el.dataset.budget ? state.budget : state.guests));
@@ -303,9 +306,6 @@
     const bList = isHoliday() ? HOLIDAY_BUDGETS : REGULAR_BUDGETS;
     $('#guestPresets').innerHTML = gList.map((g) => `<button class="chip" data-guests="${g}">${g} чел.</button>`).join('');
     $('#budgetChips').innerHTML = bList.map((b) => `<button class="chip" data-budget="${b}">${money(b)}</button>`).join('');
-    document.querySelectorAll('.tab')[1].innerHTML = isHoliday()
-      ? '🎄 Готовый стол <span class="tab-count" id="menusCount"></span>'
-      : '🍽️ Готовые меню <span class="tab-count" id="menusCount"></span>';
     updateControls();
   }
 
@@ -359,28 +359,13 @@
     $('#hero').innerHTML = `
       <div class="hero-kicker">${holiday ? '🎄 Новогодний стол' : 'Подбор на каждый день'} · ${guestWord(result.guests)} · ${esc(store.name)}</div>
       <div class="hero-main">${result.affordable_count > 0
-        ? (holiday && result.menus.length
-          ? `Готовый праздничный стол от ${money(result.menus[0].cost)}`
-          : `Можно приготовить ${result.affordable_count} ${noun}`)
+        ? `Можно приготовить ${result.affordable_count} ${noun}`
         : 'Бюджета пока не хватает'}</div>
       <div class="hero-sub">${result.affordable_count > 0
-        ? `${result.affordable_count} ${noun} по карману · ${result.menus.length} ${holiday ? 'вариантов стола' : 'готовых меню'} · бюджет ${money(result.budget)}`
+        ? `${result.affordable_count} ${noun} по карману · бюджет ${money(result.budget)}`
         : `Попробуйте увеличить бюджет до ${money(result.cheapest?.cost || result.budget + 500)}`}</div>
       ${warn}`;
     $('#recipesCount').textContent = result.recipes.length;
-    $('#menusCount').textContent = result.menus.length;
-
-    const extrasSection = $('#extrasSection');
-    if (result.holiday_extras?.length) {
-      extrasSection.hidden = false;
-      extrasSection.innerHTML = `<div class="extras-title">🍊 Традиции к столу — можно добавить к списку покупок:</div>
-        ${result.holiday_extras.map((x) => `
-          <button class="extra-pill ${state.extras.has(x.product_id) ? 'selected' : ''}" data-extra="${x.product_id}">
-            ${x.emoji} ${esc(x.title)} · ${money(x.cost)} ${state.extras.has(x.product_id) ? '✓' : '+'}
-          </button>`).join('')}`;
-    } else {
-      extrasSection.hidden = true;
-    }
   }
 
   function linesHtml(lines) {
@@ -397,27 +382,16 @@
     }).join('');
   }
 
-  function selectedExtras() {
-    if (!state.result?.holiday_extras) return [];
-    return state.result.holiday_extras.filter((x) => state.extras.has(x.product_id));
-  }
-
   function shoppingText(title, lines, total) {
     const head = `🛒 ${title}\n`;
     const body = lines.map((l) => `• ${l.name} — ${l.amount_label} (${l.packs} уп. × ${money(l.pack_price)}) = ${money(l.cost)}`).join('\n');
-    const extras = selectedExtras();
-    const extraText = extras.length
-      ? `\n\n🎄 Дополнительно к столу:\n${extras.map((x) => `• ${x.title} — ${money(x.cost)}`).join('\n')}\nИтого с этим: ${money(total + extras.reduce((s, x) => s + x.cost, 0))}`
-      : '';
-    return `${head}${body}\nИтого: ${money(total)}${extraText}`;
+    return `${head}${body}\nИтого: ${money(total)}`;
   }
 
   // Чистый список для вставки в приложения Магнита / Пятёрочки:
   // только названия и количество, без цен и служебного текста.
   function storeShoppingText(lines) {
-    const items = lines.map((l) => `${l.name} — ${l.amount_label}`);
-    const extras = selectedExtras().map((x) => `${x.title} — 1 шт`);
-    return [...items, ...extras]
+    return lines.map((l) => `${l.name} — ${l.amount_label}`)
       .sort((a, b) => a.localeCompare(b, 'ru'))
       .join('\n');
   }
@@ -444,9 +418,11 @@
     else copyText(text);
   }
 
+  const photoSrc = (url) => (window.PovareskaPhotos && url && window.PovareskaPhotos[url]) || (url ? url.replace(/^\//, '') : '');
+
   function photoHtml(url, emoji, title) {
     if (!url) return `<div class="photo-fallback">${emoji}</div>`;
-    const src = url.replace(/^\//, '');
+    const src = photoSrc(url);
     return `<img class="card-photo" src="${esc(src)}" alt="${esc(title)}" loading="lazy"
       onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'photo-fallback',textContent:'${emoji}'}))">`;
   }
@@ -470,8 +446,15 @@
         <ul class="list">${linesHtml(item.lines)}</ul>
         <div class="total-line"><span>Итого в чеке</span><span>${money(item.cost)}</span></div>
         ${item.pantry_cost ? `<div class="hint" style="margin-top:4px">+ ${money(item.pantry_cost)} за базовые продукты дома (не учтены)</div>` : ''}
-        <h4 style="margin-top:14px">👨‍🍳 Как готовить</h4>
-        <ol class="steps">${item.steps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+        <h4 style="margin-top:14px">👨‍🍳 Подробная инструкция</h4>
+        <div class="instructions">
+          <div class="instr-block">
+            <b>Продукты на ${guestWord(state.guests)}</b>
+            <p>${item.lines.map((l) => `${esc(l.name)} — ${esc(l.amount_label)}`).join(' · ')}</p>
+          </div>
+          ${(item.detailed_steps || []).map((b) => `
+            <div class="instr-block"><b>${esc(b.title)}</b><p>${esc(b.text)}</p></div>`).join('')}
+        </div>
       </div>` : '';
     return `<article class="card">
       <div class="card-photo-wrap">
@@ -492,7 +475,7 @@
         <div class="card-meta">${badges}</div>
         <div class="savings-row">${pricePill}</div>
         <div class="card-actions">
-          <button class="ghost-btn primary" data-action="toggle" data-key="${key}">${open ? 'Скрыть рецепт' : 'Состав и рецепт'}</button>
+          <button class="ghost-btn primary" data-action="toggle" data-key="${key}">${open ? 'Скрыть рецепт' : '👨‍🍳 Как готовить'}</button>
           <button class="ghost-btn" data-action="copy_store" data-key="${key}">📱 В магазин</button>
           <button class="ghost-btn" data-action="copy" data-key="${key}">🧾 Чек</button>
           <button class="ghost-btn" data-action="share" data-key="${key}">↗</button>
@@ -515,7 +498,7 @@
       ? `<span class="pill green">Экономия ${money(menu.savings)} на общих продуктах</span>` : '';
     const photos = menu.items.filter((i) => i.photo).slice(0, 3);
     const strip = photos.length
-      ? `<div class="menu-photos">${photos.map((i) => `<img class="menu-photo" src="${esc(i.photo.replace(/^\//, ''))}" alt="${esc(i.title)}" loading="lazy">`).join('')}</div>`
+      ? `<div class="menu-photos">${photos.map((i) => `<img class="menu-photo" src="${esc(photoSrc(i.photo))}" alt="${esc(i.title)}" loading="lazy">`).join('')}</div>`
       : '';
     return `<article class="card">
       ${strip}
@@ -550,28 +533,20 @@
     if (!result) return;
     $('#resultsSection').hidden = false;
     renderHero(result);
-    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === state.tab));
-
-    if (state.tab === 'recipes') {
-      const q = state.dishQuery.trim().toLowerCase();
-      const items = result.recipes
-        .filter((r) => !q || [r.title, r.description, r.category, ...r.tags,
-          ...(r.lines || []).map((l) => l.name)]
-          .some((field) => String(field || '').toLowerCase().includes(q)))
-        .map((r) => ({
-          ...r,
-          budget_left: result.budget - r.cost,
-          budget_over: r.cost - result.budget,
-        }));
-      $('#recipesCount').textContent = items.length;
-      $('#resultsList').innerHTML = items.length
-        ? items.map(recipeCard).join('')
-        : `<div class="empty"><div class="emoji">🍽️</div><h3>Ничего не нашлось</h3><p>Снимите часть фильтров или измените запрос.</p></div>`;
-    } else {
-      $('#resultsList').innerHTML = result.menus.length
-        ? result.menus.map(menuCard).join('')
-        : `<div class="empty"><div class="emoji">🍽️</div><h3>Меню не укладывается</h3><p>Попробуйте увеличить бюджет или посмотрите отдельные блюда.</p></div>`;
-    }
+    const q = state.dishQuery.trim().toLowerCase();
+    const items = result.recipes
+      .filter((r) => !q || [r.title, r.description, r.category, ...r.tags,
+        ...(r.lines || []).map((l) => l.name)]
+        .some((field) => String(field || '').toLowerCase().includes(q)))
+      .map((r) => ({
+        ...r,
+        budget_left: result.budget - r.cost,
+        budget_over: r.cost - result.budget,
+      }));
+    $('#recipesCount').textContent = items.length;
+    $('#resultsList').innerHTML = items.length
+      ? items.map(recipeCard).join('')
+      : `<div class="empty"><div class="emoji">🍽️</div><h3>Ничего не нашлось</h3><p>Снимите часть фильтров или измените запрос.</p></div>`;
   }
 
   let recommendSeq = 0;
@@ -664,9 +639,12 @@
         <b style="font-size:13px">📊 Цены из Магнита / Пятёрочки</b>
         <div class="hint">Официального доступа к ценам этих приложений нет. Вставьте JSON с актуальными ценами — они сразу применятся к чеку:</div>
         <textarea id="priceImportText" spellcheck="false" placeholder='{"magnit": {"potato": 69, "milk": 105}, "pyaterochka": {"potato": 72}}'></textarea>
-        <div class="sheet-actions" style="margin-top:8px">
+        <div class="sheet-actions" style="margin-top:8px; flex-wrap:wrap">
           <button class="ghost-btn primary" id="importPrices">Импортировать цены</button>
+          <button class="ghost-btn" id="examplePrices">Пример</button>
+          <button class="ghost-btn" id="templatePrices">Скачать шаблон</button>
         </div>
+        <div class="hint" style="margin-top:8px">«Скачать шаблон» даст все 97 продуктов с текущими ценами — поправьте нужные значения и вставьте обратно сюда. Данные сохраняются в этом браузере.</div>
       </div>`;
     const storeTabs = `<div class="price-store-tabs">
       ${data.stores.map((s) => `<button class="chip ${s.id === state.editStore ? 'active' : ''}" data-edit-store="${s.id}">${s.emoji} ${esc(s.name)}</button>`).join('')}
@@ -742,8 +720,6 @@
       const key = chip.dataset.filter;
       state.filters[key] = !state.filters[key];
       if (key === 'holiday') {
-        state.tab = state.filters.holiday ? 'menus' : 'recipes';
-        state.extras.clear();
         if (state.filters.holiday && state.budget < 3000) state.budget = 5000;
         if (!state.filters.holiday && state.budget > 5000) state.budget = 1500;
         renderPresets();
@@ -757,34 +733,16 @@
     const chip = e.target.closest('[data-category]');
     if (!chip) return;
     state.filters.category = chip.dataset.category;
-    state.tab = 'recipes';
     updateControls();
     haptic();
     if (state.result) runRecommend();
   });
   $('#dishSearch').addEventListener('input', (e) => {
     state.dishQuery = e.target.value;
-    state.tab = 'recipes';
     if (state.result) renderResults();
   });
   $('#pantryToggle').addEventListener('change', (e) => { state.include_pantry = e.target.checked; });
   $('#cookBtn').addEventListener('click', runRecommend);
-  $('#resultTabs').addEventListener('click', (e) => {
-    const tab = e.target.closest('[data-tab]');
-    if (!tab) return;
-    state.tab = tab.dataset.tab;
-    renderResults();
-    haptic();
-  });
-  $('#extrasSection').addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-extra]');
-    if (!btn) return;
-    const id = btn.dataset.extra;
-    if (state.extras.has(id)) state.extras.delete(id);
-    else state.extras.add(id);
-    renderHero(state.result);
-    haptic();
-  });
   $('#resultsList').addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
@@ -819,6 +777,26 @@
     if (themeBtn) {
       setTheme(themeBtn.dataset.theme);
       haptic();
+      return;
+    }
+    if (e.target.id === 'examplePrices') {
+      const ta = $('#priceImportText');
+      if (ta) ta.value = '{\n  "magnit": {"potato": 65, "milk": 105},\n  "pyaterochka": {"potato": 69}\n}';
+      return;
+    }
+    if (e.target.id === 'templatePrices') {
+      const store = state.editStore;
+      const prices = state.bootstrap.prices[store] || {};
+      const payload = {};
+      payload[store] = {};
+      for (const p of state.bootstrap.products) payload[store][p.id] = prices[p.id];
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `prices-${store}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+      toast('Шаблон цен скачан');
       return;
     }
     if (e.target.id === 'importPrices') {
