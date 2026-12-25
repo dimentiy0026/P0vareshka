@@ -1,0 +1,11 @@
+{
+  "bot_token": "",
+  "webapp_url": "",
+  "price_api": {
+    "url": "",
+    "api_key": "",
+    "auth_header": "X-API-Key",
+    "timeout": 8,
+    "sku_map": {}
+  }
+}

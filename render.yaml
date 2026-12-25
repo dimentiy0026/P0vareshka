@@ -1,0 +1,32 @@
+# Развёртывание «Поварёшки» на Render (https://render.com)
+# Создайте репозиторий на GitHub с содержимым папки grocery-chef,
+# затем New + -> Blueprint и выберите этот репозиторий.
+# Бот автоматически установит кнопку Mini App, когда WEBAPP_URL станет доступен.
+
+services:
+  - type: web
+    name: povareska-web
+    runtime: python
+    buildCommand: ""
+    startCommand: python server/app.py
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: BOT_TOKEN
+        sync: false
+      - key: WEBAPP_URL
+        sync: false
+
+  - type: worker
+    name: povareska-bot
+    runtime: python
+    buildCommand: ""
+    startCommand: python bot/bot.py
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: BOT_TOKEN
+        sync: false
+      - key: WEBAPP_URL
+        sync: false
