@@ -3,8 +3,8 @@
   if (tg) {
     tg.ready();
     tg.expand();
-    try { tg.setHeaderColor?.('#0d2c40'); } catch (_) {}
-    try { tg.setBackgroundColor?.('#081226'); } catch (_) {}
+    try { tg.setHeaderColor?.('#0b221b'); } catch (_) {}
+    try { tg.setBackgroundColor?.('#0a1c17'); } catch (_) {}
   }
 
   const $ = (sel) => document.querySelector(sel);
@@ -22,6 +22,7 @@
     editStore: 'pyaterochka',
     search: '',
     dishQuery: '',
+    guide: null,
   };
 
   const HOLIDAY_GUESTS = [4, 6, 8, 10];
@@ -42,25 +43,126 @@
   const haptic = (type = 'light') => tg?.HapticFeedback?.impactOccurred?.(type);
   const isHoliday = () => Boolean(state.filters.holiday);
 
-  // === Снегопад: проводим пальцем/мышью — снег сбрасывается с этой полосы ===
+  // Иконки в разметке (вместо эмодзи).
+  $('#brandMark').innerHTML = Icon('bowl', 22);
+  $('#themeBtn').innerHTML = Icon('palette', 19);
+  $('#settingsBtn').innerHTML = Icon('settings', 19);
+  $('#guestsMinus').innerHTML = Icon('minus', 18);
+  $('#guestsPlus').innerHTML = Icon('plus', 18);
+  $('#closeSheet').innerHTML = Icon('close', 18);
+  $('#closeTheme').innerHTML = Icon('close', 18);
+  $('#closeDish').innerHTML = Icon('close', 18);
+  $('#closeGuide').innerHTML = Icon('close', 18);
+  $('#searchToggle').innerHTML = Icon('search', 18);
+  $('#guestsLabel').innerHTML = Icon('users', 15) + '<span>Гости</span><span class="hint" id="guestHint"></span>';
+  $('#budgetLabel').innerHTML = Icon('wallet', 15) + '<span>Бюджет</span><span class="hint" id="perGuestHint"></span>';
+  $('#storeLabel').innerHTML = Icon('store', 15) + '<span>Магазин</span>';
+  $('#compareHead').innerHTML = Icon('chart', 15) + '<span>Где выгоднее купить</span><span id="compareSub"></span>';
+  $('#pantryLabel').textContent = 'Учитывать продукты дома';
+  document.querySelector('[data-nav="top"]').innerHTML = Icon('bowl', 17) + '<span>Главная</span>';
+  document.querySelector('[data-nav="results"]').innerHTML = Icon('sparkles', 17) + '<span>Блюда</span>';
+  document.querySelector('[data-nav="settings"]').innerHTML = Icon('settings', 17) + '<span>Настройки</span>';
+
+  // === Снег: большие кучи, сметение пальцем и «завал» при встряхивании ===
   function initSnow() {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const canvas = $('#snowCanvas');
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
-    let w = 0, h = 0, flakes = [], puffs = [], trails = [];
+    let w = 0, h = 0, flakes = [], clumps = [], puffs = [], trails = [];
+    let sweptCount = 0, stormActive = false, badge = null;
 
-    let sweptCount = 0;
     const makeFlake = (aboveScreen = false) => ({
       x: Math.random() * w,
       y: aboveScreen ? -8 - Math.random() * 90 : Math.random() * h,
-      r: 2.2 + Math.random() * 3.4,
+      r: 2 + Math.random() * 3,
       speed: 0.35 + Math.random() * 1.05,
       drift: (Math.random() - 0.5) * 0.5,
       sway: Math.random() * Math.PI * 2,
       swaySpeed: 0.008 + Math.random() * 0.015,
-      alpha: 0.65 + Math.random() * 0.35,
+      alpha: 0.6 + Math.random() * 0.4,
     });
+
+    const makeClump = (x, y, r) => {
+      const radius = r || (16 + Math.random() * 22);
+      const bumps = Array.from({ length: 6 }, (_, i) => {
+        const a = (i / 6) * Math.PI * 2 + Math.random() * 0.4;
+        return { dx: Math.cos(a) * radius * 0.45, dy: Math.sin(a) * radius * 0.35, r: radius * (0.45 + Math.random() * 0.3) };
+      });
+      return { x, y, r: radius, bumps, alpha: 0.9 + Math.random() * 0.1, phase: Math.random() * 6 };
+    };
+
+    const drawClump = (c) => {
+      ctx.save();
+      ctx.globalAlpha = c.alpha;
+      // Мягкая тень под кучей.
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y + c.r * 0.55, c.r * 1.15, c.r * 0.35, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(120, 155, 210, 0.28)';
+      ctx.fill();
+      // Пушистый ореол.
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r * 1.3, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(220, 235, 255, 0.22)';
+      ctx.fill();
+      // Основная куча из нескольких «комочков» вязаного снега.
+      for (const b of c.bumps) {
+        ctx.beginPath();
+        ctx.arc(c.x + b.dx, c.y + b.dy, b.r, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(244, 249, 255, 0.95)';
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.arc(c.x, c.y - c.r * 0.1, c.r * 0.7, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fill();
+      // Нить-петелька на снежке для общего вязального стиля.
+      ctx.beginPath();
+      ctx.arc(c.x - c.r * 0.25, c.y - c.r * 0.3, c.r * 0.16, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(205, 225, 255, 0.7)';
+      ctx.fill();
+      ctx.restore();
+    };
+
+    const puffBurst = (x, y, r, count) => {
+      for (let k = 0; k < count; k++) {
+        puffs.push({
+          x: x + (Math.random() - 0.5) * r,
+          y: y + (Math.random() - 0.5) * r,
+          r: Math.max(2, r * (0.18 + Math.random() * 0.25)),
+          life: 1,
+        });
+      }
+    };
+
+    const updateBadge = () => {
+      if (!stormActive) { if (badge) badge.hidden = true; return; }
+      if (!badge) {
+        badge = document.createElement('div');
+        badge.id = 'snowCounter';
+        document.body.appendChild(badge);
+      }
+      badge.hidden = false;
+      badge.textContent = `❄️ Стряхните снег: ${clumps.length} куч`;
+    };
+
+    const snowStorm = () => {
+      if (!document.body.classList.contains('festive')) return;
+      const cols = Math.max(3, Math.round(w / 95));
+      const rows = Math.max(5, Math.round(h / 95));
+      clumps = [];
+      for (let iy = 0; iy < rows; iy++) {
+        for (let ix = 0; ix < cols; ix++) {
+          const x = (ix + 0.5) * (w / cols) + (Math.random() - 0.5) * 45;
+          const y = (iy + 0.5) * (h / rows) + (Math.random() - 0.5) * 45;
+          clumps.push(makeClump(x, y, 20 + Math.random() * 20));
+        }
+      }
+      flakes = Array.from({ length: Math.min(160, Math.round(w / 5)) }, () => makeFlake());
+      stormActive = true;
+      updateBadge();
+      toast('Экран засыпало снегом! Проведите пальцем, чтобы стряхнуть ❄️');
+    };
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -69,15 +171,18 @@
       canvas.width = w * dpr;
       canvas.height = h * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const count = Math.min(95, Math.max(35, Math.round(w / 11)));
-      flakes = Array.from({ length: count }, () => makeFlake());
+      flakes = Array.from({ length: Math.min(95, Math.max(35, Math.round(w / 11))) }, () => makeFlake());
+      clumps = Array.from({ length: 12 }, (_, i) => makeClump(
+        Math.random() * w,
+        h * (0.2 + Math.random() * 0.85),
+        18 + Math.random() * 20,
+      ));
       puffs = [];
       trails = [];
     };
     resize();
     window.addEventListener('resize', resize);
 
-    // Расстояние от точки до отрезка пути пальца.
     const distanceToSegment = (x1, y1, x2, y2, px, py) => {
       const dx = x2 - x1, dy = y2 - y1;
       const lenSq = dx * dx + dy * dy;
@@ -85,32 +190,66 @@
       const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
       return Math.hypot(x1 + t * dx - px, y1 + t * dy - py);
     };
-    // Слушаем на window, а не на холсте: кнопки и карточки остаются кликабельными.
+
+    // Слушаем на window: кнопки и карточки остаются кликабельными.
     const sweep = (x1, y1, x2, y2) => {
       trails.push({ x1, y1, x2, y2, life: 1 });
-      if (trails.length > 40) trails.shift();
+      if (trails.length > 45) trails.shift();
       for (const f of flakes) {
         if (distanceToSegment(x1, y1, x2, y2, f.x, f.y) < 28) {
-          for (let k = 0; k < 3; k++) {
-            puffs.push({
-              x: f.x + (Math.random() - 0.5) * 10,
-              y: f.y + (Math.random() - 0.5) * 10,
-              r: f.r * (0.7 + Math.random() * 0.6),
-              life: 1,
-            });
-          }
+          puffBurst(f.x, f.y, f.r * 3, 2);
           Object.assign(f, makeFlake(true));
           sweptCount++;
         }
       }
+      const before = clumps.length;
+      clumps = clumps.filter((c) => {
+        if (distanceToSegment(x1, y1, x2, y2, c.x, c.y) < c.r + 22) {
+          puffBurst(c.x, c.y, c.r * 1.6, 9);
+          sweptCount++;
+          return false;
+        }
+        return true;
+      });
+      if (stormActive) {
+        if (clumps.length !== before) updateBadge();
+        if (!clumps.length) {
+          stormActive = false;
+          updateBadge();
+          toast('Весь снег стряхнут — экран чист ✨');
+        }
+      }
     };
-    // Для проверки в браузере: сколько снежинок сметено и сколько их всего.
-    window.__povareskaSnow = { swept: () => sweptCount, flakes: () => flakes.length };
+
+    // Встряхивание телефона засыпает весь экран снегом.
+    let lastAcc = null, lastShake = 0;
+    window.addEventListener('devicemotion', (e) => {
+      const a = e.accelerationIncludingGravity;
+      if (!a || a.x == null) return;
+      const now = Date.now();
+      if (now - lastShake < 3500) return;
+      const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
+      if (lastAcc !== null && Math.abs(mag - lastAcc) > 17) {
+        lastShake = now;
+        snowStorm();
+      }
+      lastAcc = mag;
+    }, { passive: true });
+
+    window.__povareskaSnow = {
+      swept: () => sweptCount, clumps: () => clumps.length,
+      storm: snowStorm, requestMotion: () => {
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+          return DeviceMotionEvent.requestPermission();
+        }
+        return Promise.resolve('granted');
+      },
+    };
+
     let mouseDown = false, lastX = 0, lastY = 0;
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') return;
-      mouseDown = true;
-      lastX = e.clientX; lastY = e.clientY;
+      mouseDown = true; lastX = e.clientX; lastY = e.clientY;
     }, { passive: true });
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch' || !mouseDown) return;
@@ -120,7 +259,6 @@
     window.addEventListener('pointerup', () => { mouseDown = false; }, { passive: true });
     window.addEventListener('pointercancel', () => { mouseDown = false; }, { passive: true });
 
-    // На телефоне палец сбрасывает снег даже во время прокрутки.
     let touchX = 0, touchY = 0, hasTouch = false;
     window.addEventListener('touchstart', (e) => {
       const t = e.touches[0];
@@ -140,25 +278,26 @@
     const tick = () => {
       if (!paused && document.body.classList.contains('festive')) {
         ctx.clearRect(0, 0, w, h);
-        // Видимый след от пальца: полоса, с которой снег сметён.
         trails = trails.filter((t) => t.life > 0);
         ctx.lineCap = 'round';
         for (const t of trails) {
           t.life -= 0.025;
           ctx.beginPath();
-          ctx.moveTo(t.x1, t.y1);
-          ctx.lineTo(t.x2, t.y2);
-          ctx.lineWidth = 44;
-          ctx.strokeStyle = `rgba(10, 22, 44, ${t.life * 0.35})`;
+          ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2);
+          ctx.lineWidth = 52;
+          ctx.strokeStyle = `rgba(10, 22, 44, ${t.life * 0.32})`;
           ctx.stroke();
           ctx.beginPath();
-          ctx.moveTo(t.x1, t.y1);
-          ctx.lineTo(t.x2, t.y2);
+          ctx.moveTo(t.x1, t.y1); ctx.lineTo(t.x2, t.y2);
           ctx.lineWidth = 2;
           ctx.setLineDash([4, 5]);
           ctx.strokeStyle = `rgba(246, 196, 83, ${t.life * 0.55})`;
           ctx.stroke();
           ctx.setLineDash([]);
+        }
+        for (const c of clumps) {
+          c.phase += 0.01;
+          drawClump(c);
         }
         for (const f of flakes) {
           f.y += f.speed;
@@ -167,26 +306,15 @@
           if (f.y > h + 6) Object.assign(f, makeFlake(true));
           if (f.x > w + 6) f.x = -6;
           if (f.x < -6) f.x = w + 6;
-          // Снежок-помпончик из вязальной нити: ореол + пушистое ядро.
-          ctx.beginPath();
-          ctx.arc(f.x, f.y, f.r * 1.5, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(225, 238, 255, ${f.alpha * 0.22})`;
-          ctx.fill();
           ctx.beginPath();
           ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
           ctx.fillStyle = `rgba(248, 250, 255, ${f.alpha})`;
           ctx.fill();
-          ctx.beginPath();
-          ctx.arc(f.x - f.r * 0.3, f.y - f.r * 0.3, f.r * 0.38, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(1, f.alpha + 0.2)})`;
-          ctx.fill();
         }
-        // Разлетающиеся снежки от смахивания.
         puffs = puffs.filter((p) => p.life > 0);
         for (const p of puffs) {
           p.life -= 0.045;
-          p.x += 0.6;
-          p.y -= 0.4;
+          p.x += 0.6; p.y -= 0.4;
           ctx.beginPath();
           ctx.arc(p.x, p.y, p.r * (1.6 - p.life), 0, Math.PI * 2);
           ctx.fillStyle = `rgba(255, 245, 214, ${p.life * 0.85})`;
@@ -282,7 +410,7 @@
     $('#budgetInput').value = state.budget;
     $('#perGuestHint').textContent = `${money(state.budget / state.guests)} / чел.`;
     $('#pantryToggle').checked = state.include_pantry;
-    $('#cookBtn').textContent = isHoliday() ? '🎄 Подобрать новогодний стол ✨' : '✨ Подобрать блюда';
+    $('#cookBtn').innerHTML = Icon('sparkles', 18) + (isHoliday() ? 'Подобрать новогодний стол' : 'Подобрать блюда');
     document.querySelectorAll('.store-card').forEach((el) => {
       el.classList.toggle('active', el.dataset.store === state.store_id);
     });
@@ -353,18 +481,29 @@
   function renderHero(result) {
     const store = state.bootstrap.stores.find((s) => s.id === result.store_id);
     const holiday = isHoliday();
-    const warn = result.price_warning
-      ? `<div class="hero-warn">⚠️ ${esc(result.price_warning)}</div>` : '';
     const noun = plural(result.affordable_count, 'блюдо', 'блюда', 'блюд');
+    const featured = result.recipes.find((r) => r.fits && r.photo) || result.recipes[0];
+    const warn = result.price_warning
+      ? `<div class="hero-warn">${Icon('info', 14)} ${esc(result.price_warning)}</div>` : '';
     $('#hero').innerHTML = `
-      <div class="hero-kicker">${holiday ? '🎄 Новогодний стол' : 'Подбор на каждый день'} · ${guestWord(result.guests)} · ${esc(store.name)}</div>
-      <div class="hero-main">${result.affordable_count > 0
-        ? `Можно приготовить ${result.affordable_count} ${noun}`
-        : 'Бюджета пока не хватает'}</div>
-      <div class="hero-sub">${result.affordable_count > 0
-        ? `${result.affordable_count} ${noun} по карману · бюджет ${money(result.budget)}`
-        : `Попробуйте увеличить бюджет до ${money(result.cheapest?.cost || result.budget + 500)}`}</div>
-      ${warn}`;
+      <div class="feature-photo">${featured ? photoHtml(featured.photo, featured.emoji, featured.title) : ''}</div>
+      <div class="feature-ticket">
+        <div class="feature-kicker">${holiday ? 'Новогодний стол' : 'Подбор на каждый день'} · ${esc(store.name)}</div>
+        <div class="feature-title">${result.affordable_count > 0
+          ? `${money(result.budget)} на ${guestWord(result.guests)}`
+          : 'Бюджета пока не хватает'}</div>
+        <div class="feature-sub">${result.affordable_count > 0
+          ? `Например, «${esc(featured?.title || '')}» — всё считаем целыми упаковками`
+          : `Попробуйте увеличить бюджет до ${money(result.cheapest?.cost || result.budget + 500)}`}</div>
+        <div class="feature-row">
+          <button class="feature-cta" id="featureCta">${Icon('arrowRight', 16)} Смотреть ${result.affordable_count} ${noun}</button>
+          <span class="feature-stat">${guestWord(result.guests)} · ${esc(store.name)}</span>
+        </div>
+        ${warn}
+      </div>`;
+    $('#featureCta')?.addEventListener('click', () => {
+      $('#resultsSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
     $('#recipesCount').textContent = result.recipes.length;
   }
 
@@ -418,6 +557,78 @@
     else copyText(text);
   }
 
+  // === Режим «по одному»: копируем продукт и открываем его поиск в магазине ===
+  const STORE_SEARCH = {
+    magnit: 'https://magnit.ru/search/?q=',
+    pyaterochka: 'https://pyaterochka.ru/search/?q=',
+    lenta: 'https://lenta.com/search/?q=',
+    vkusvill: 'https://vkusvill.ru/search/?q=',
+  };
+
+  function openGuide(title, lines) {
+    const items = lines.map((l) => ({ name: l.name, label: l.amount_label }))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    if (!items.length) { toast('Список покупок пуст'); return; }
+    state.guide = { title, items, index: 0, done: new Set() };
+    $('#guideBackdrop').hidden = false;
+    renderGuide();
+    haptic();
+  }
+
+  function closeGuide() {
+    state.guide = null;
+    $('#guideBackdrop').hidden = true;
+  }
+
+  function renderGuide() {
+    const g = state.guide;
+    if (!g) return;
+    const store = state.bootstrap.stores.find((s) => s.id === state.store_id);
+    const item = g.items[g.index];
+    const finished = g.index >= g.items.length;
+    const remaining = g.items.length - g.done.size;
+    $('#guideBody').innerHTML = `
+      <div class="info-box">
+        <b>${esc(store.name)}</b> · ${esc(g.title)}<br>
+        Осталось продуктов: <b>${remaining}</b> из ${g.items.length}.
+        Нажимайте «Скопировать и найти» — название скопируется и откроется поиск в магазине.
+        Добавьте товар в корзину, затем нажмите «Дальше».
+      </div>
+      ${finished ? `
+        <div class="empty"><div class="emoji">✅</div><h3>Все продукты пройдены</h3>
+          <p>Проверьте корзину в приложении магазина.</p></div>
+        <div class="sheet-actions">
+          <button class="ghost-btn primary" id="guideCopyAll">Скопировать весь список</button>
+          <button class="ghost-btn" id="guideRestart">Начать заново</button>
+        </div>` : `
+        <div class="guide-current">
+          <div class="guide-step">Продукт ${g.index + 1} из ${g.items.length}</div>
+          <div class="guide-name">${esc(item.name)}</div>
+          <div class="guide-amount">Нужно: ${esc(item.label)}</div>
+        </div>
+        <div class="sheet-actions">
+          <button class="ghost-btn primary" id="guideSearch">🔍 Скопировать и найти</button>
+          <button class="ghost-btn" id="guideSkip">Пропустить</button>
+        </div>
+        <div class="sheet-actions">
+          <button class="ghost-btn" id="guideNext">✅ Добавлено, дальше</button>
+        </div>
+        <div class="guide-list">
+          ${g.items.map((it, i) => `<div class="guide-row ${g.done.has(i) ? 'done' : ''} ${i === g.index ? 'now' : ''}">
+            <span>${esc(it.name)} — ${esc(it.label)}</span>${g.done.has(i) ? '✓' : ''}
+          </div>`).join('')}
+        </div>`}`;
+  }
+
+  function guideAdvance() {
+    const g = state.guide;
+    if (!g) return;
+    g.done.add(g.index);
+    g.index++;
+    renderGuide();
+    haptic();
+  }
+
   const photoSrc = (url) => (window.PovareskaPhotos && url && window.PovareskaPhotos[url]) || (url ? url.replace(/^\//, '') : '');
 
   function photoHtml(url, emoji, title) {
@@ -429,60 +640,69 @@
 
   function recipeCard(item) {
     const key = `r:${item.id}`;
-    const open = state.openDetails.has(key);
-    const badges = [
-      `<span class="pill">⏱ ${item.minutes} мин</span>`,
-      `<span class="pill">${esc(item.difficulty)}</span>`,
-      ...(item.is_holiday ? ['<span class="pill green">🎄 к столу</span>'] : []),
-      ...(item.tags.includes('быстро') ? ['<span class="pill green">⚡ быстро</span>'] : []),
-      ...(item.tags.includes('вегетарианское') ? ['<span class="pill green">🥬 без мяса</span>'] : []),
-    ].join('');
-    const pricePill = item.fits
-      ? `<span class="pill green">В бюджет · осталось ${money(item.budget_left)}</span>`
-      : `<span class="pill amber">Нужно ещё ${money(item.budget_over)}</span>`;
-    const details = open ? `
-      <div class="details">
-        <h4>🛒 Что купить (${guestWord(state.guests)})</h4>
-        <ul class="list">${linesHtml(item.lines)}</ul>
-        <div class="total-line"><span>Итого в чеке</span><span>${money(item.cost)}</span></div>
-        ${item.pantry_cost ? `<div class="hint" style="margin-top:4px">+ ${money(item.pantry_cost)} за базовые продукты дома (не учтены)</div>` : ''}
-        <h4 style="margin-top:14px">👨‍🍳 Подробная инструкция</h4>
-        <div class="instructions">
-          <div class="instr-block">
-            <b>Продукты на ${guestWord(state.guests)}</b>
-            <p>${item.lines.map((l) => `${esc(l.name)} — ${esc(l.amount_label)}`).join(' · ')}</p>
-          </div>
-          ${(item.detailed_steps || []).map((b) => `
-            <div class="instr-block"><b>${esc(b.title)}</b><p>${esc(b.text)}</p></div>`).join('')}
-        </div>
-      </div>` : '';
-    return `<article class="card">
-      <div class="card-photo-wrap">
+    return `<article class="card dish-card">
+      <button class="dish-thumb" data-action="open" data-key="${key}" aria-label="${esc(item.title)}">
         ${photoHtml(item.photo, item.emoji, item.title)}
-        <div class="photo-overlay">
-          <span class="photo-badge">${item.emoji} ${esc(item.category)}</span>
-          <span class="photo-badge rating">★ ${item.rating.toFixed(1)}</span>
-        </div>
-      </div>
-      <div class="card-body">
-        <div class="card-top">
-          <div class="card-info">
+        <span class="dish-thumb-tag">${esc(item.category)}</span>
+      </button>
+      <div class="dish-body">
+        <div class="dish-head">
+          <div class="dish-title-wrap">
             <h3 class="card-title">${esc(item.title)}</h3>
-            <p class="card-desc">${esc(item.description)}</p>
+            <div class="dish-meta">
+              ${Icon('clock', 13)} ${item.minutes} мин
+              <span class="dot-sep">·</span> ${Icon('star', 13)} ${item.rating.toFixed(1)}
+              ${item.is_holiday ? '<span class="tag-mini">к столу</span>' : ''}
+            </div>
           </div>
-          <div class="card-price"><div class="price">${money(item.cost)}</div><div class="per">${money(item.per_guest)} / чел.</div></div>
+          <div class="dish-price">
+            <div class="price">${money(item.cost)}</div>
+            <span class="pill ${item.fits ? 'green' : 'amber'}">${item.fits ? 'в бюджет' : '+' + money(item.budget_over)}</span>
+          </div>
         </div>
-        <div class="card-meta">${badges}</div>
-        <div class="savings-row">${pricePill}</div>
-        <div class="card-actions">
-          <button class="ghost-btn primary" data-action="toggle" data-key="${key}">${open ? 'Скрыть рецепт' : '👨‍🍳 Как готовить'}</button>
-          <button class="ghost-btn" data-action="copy_store" data-key="${key}">📱 В магазин</button>
-          <button class="ghost-btn" data-action="copy" data-key="${key}">🧾 Чек</button>
-          <button class="ghost-btn" data-action="share" data-key="${key}">↗</button>
+        <div class="dish-actions">
+          <button class="btn-open" data-action="open" data-key="${key}">${Icon('recipe', 15)} Подробнее</button>
+          <button class="btn-icon" data-action="copy_store" data-key="${key}" title="Список для магазина">${Icon('cart', 17)}</button>
+          <button class="btn-icon" data-action="share" data-key="${key}" title="Поделиться">${Icon('share', 17)}</button>
         </div>
       </div>
-      ${details}
     </article>`;
+  }
+
+  function openDish(key) {
+    state.dishKey = key;
+    const item = state.result?.recipes.find((r) => r.id === key.slice(2));
+    if (!item) return;
+    $('#dishSheetTitle').textContent = item.title;
+    $('#dishBody').innerHTML = `
+      <div class="dish-hero-photo">${photoHtml(item.photo, item.emoji, item.title)}</div>
+      <div class="dish-sheet-head">
+        <div>
+          <div class="dish-meta">${Icon('clock', 14)} ${item.minutes} мин · ${Icon('star', 14)} ${item.rating.toFixed(1)} · ${esc(item.difficulty)}</div>
+          <p class="dish-sheet-desc">${esc(item.description)}</p>
+        </div>
+        <div class="dish-price big"><div class="price">${money(item.cost)}</div><span class="pill ${item.fits ? 'green' : 'amber'}">${item.fits ? 'в бюджет' : '+' + money(item.budget_over)}</span></div>
+      </div>
+      <div class="sheet-actions">
+        <button class="ghost-btn primary" data-dish="guide">${Icon('arrowRight', 16)} В магазин по одному</button>
+        <button class="ghost-btn" data-dish="copy_store">${Icon('cart', 16)} Скопировать список</button>
+      </div>
+      <div class="sheet-actions">
+        <button class="ghost-btn" data-dish="copy">${Icon('copy', 15)} Чек с ценами</button>
+        <button class="ghost-btn" data-dish="share">${Icon('share', 15)} Поделиться</button>
+      </div>
+      <h4 class="section-head">${Icon('cart', 16)} Что купить на ${guestWord(state.guests)}</h4>
+      <ul class="list">${linesHtml(item.lines)}</ul>
+      <div class="total-line"><span>Итого в чеке</span><span>${money(item.cost)}</span></div>
+      ${item.pantry_cost ? `<div class="hint" style="margin-top:6px">+ ${money(item.pantry_cost)} за базовые продукты дома (не учтены)</div>` : ''}
+      <h4 class="section-head">${Icon('recipe', 16)} Подробная инструкция</h4>
+      <div class="instructions">
+        <div class="instr-block"><b>Продукты на ${guestWord(state.guests)}</b>
+          <p>${item.lines.map((l) => `${esc(l.name)} — ${esc(l.amount_label)}`).join(' · ')}</p></div>
+        ${(item.detailed_steps || []).map((b) => `<div class="instr-block"><b>${esc(b.title)}</b><p>${esc(b.text)}</p></div>`).join('')}
+      </div>`;
+    $('#dishBackdrop').hidden = false;
+    haptic();
   }
 
   function menuCard(menu) {
@@ -520,12 +740,33 @@
         <div class="card-actions">
           <button class="ghost-btn primary" data-action="toggle" data-key="${key}">${open ? 'Скрыть покупки' : 'Список покупок'}</button>
           <button class="ghost-btn" data-action="copy_store" data-key="${key}">📱 В магазин</button>
+          <button class="ghost-btn" data-action="guide" data-key="${key}">➡️ По одному</button>
           <button class="ghost-btn" data-action="copy" data-key="${key}">🧾 Чек</button>
           <button class="ghost-btn" data-action="share" data-key="${key}">↗</button>
         </div>
       </div>
       ${details}
     </article>`;
+  }
+
+  // === Нативные рекламные слоты ===
+  function adHtml(slotName) {
+    const ads = window.PovareskaAds;
+    if (!ads || !ads.enabled) return '';
+    const ad = ads.slots?.[slotName];
+    if (!ad) return '';
+    ads.onImpression?.(slotName, ad);
+    return `<aside class="ad-card" data-ad="${slotName}">
+      <div class="ad-top"><span class="ad-label">Реклама</span><span class="ad-brand">${esc(ad.brand)}</span></div>
+      <div class="ad-title">${esc(ad.title)}</div>
+      <div class="ad-text">${esc(ad.text)}</div>
+      <button class="ad-cta" data-ad-click="${slotName}">${esc(ad.cta)} ${Icon('arrowRight', 14)}</button>
+    </aside>`;
+  }
+
+  function renderAds() {
+    $('#adTop').innerHTML = adHtml('top');
+    $('#adBottom').innerHTML = adHtml('bottom');
   }
 
   function renderResults() {
@@ -544,9 +785,12 @@
         budget_over: r.cost - result.budget,
       }));
     $('#recipesCount').textContent = items.length;
-    $('#resultsList').innerHTML = items.length
-      ? items.map(recipeCard).join('')
-      : `<div class="empty"><div class="emoji">🍽️</div><h3>Ничего не нашлось</h3><p>Снимите часть фильтров или измените запрос.</p></div>`;
+    if (!items.length) {
+      $('#resultsList').innerHTML = `<div class="empty">${Icon('search', 32)}<h3>Ничего не нашлось</h3><p>Снимите часть фильтров или измените запрос.</p></div>`;
+      return;
+    }
+    const cards = items.map((it, idx) => recipeCard(it) + (idx === 3 ? adHtml('feed') : ''));
+    $('#resultsList').innerHTML = cards.join('');
   }
 
   let recommendSeq = 0;
@@ -596,8 +840,9 @@
   }
 
   function currentTheme() {
-    if (document.body.classList.contains('festive')) return 'festive';
-    if (document.body.classList.contains('dark')) return 'dark';
+    for (const name of ['festive', 'dark']) {
+      if (document.body.classList.contains(name)) return name;
+    }
     return 'light';
   }
 
@@ -614,12 +859,6 @@
 
   function renderSheet() {
     const data = state.bootstrap;
-    const theme = currentTheme();
-    const themes = [
-      { id: 'light', ico: '☀️', label: 'Светлая' },
-      { id: 'dark', ico: '🌙', label: 'Тёмная' },
-      { id: 'festive', ico: '🎄', label: 'Новогодняя' },
-    ];
     const info = `
       <div class="info-box">
         <b>Источник цен:</b> ${esc(data.price_source_label)}<br>
@@ -628,13 +867,6 @@
           : 'Прямого публичного API у Магнита и Пятёрочки нет (нужен партнёрский договор). Можно редактировать цены вручную, импортировать прайс ниже или подключить свой фид в <code>config.json</code>.'}
         ${data.price_warning ? `<br><br>⚠️ ${esc(data.price_warning)}` : ''}
       </div>
-      <div class="field-head" style="margin-bottom:8px"><label>Оформление</label><span class="hint">выбор сохраняется</span></div>
-      <div class="theme-picker">
-        ${themes.map((t) => `<button class="theme-btn ${t.id === theme ? 'active' : ''}" data-theme="${t.id}">
-          <span class="theme-ico">${t.ico}</span><span>${t.label}</span>
-        </button>`).join('')}
-      </div>
-      <div class="hint" style="margin:-6px 0 14px">В новогодней теме проведьте пальцем по снегу — он сметётся ✨</div>
       <div class="price-import">
         <b style="font-size:13px">📊 Цены из Магнита / Пятёрочки</b>
         <div class="hint">Официального доступа к ценам этих приложений нет. Вставьте JSON с актуальными ценами — они сразу применятся к чеку:</div>
@@ -747,21 +979,131 @@
     const btn = e.target.closest('[data-action]');
     if (!btn) return;
     const { action, key } = btn.dataset;
-    if (action === 'toggle') {
-      if (state.openDetails.has(key)) state.openDetails.delete(key);
-      else state.openDetails.add(key);
-      renderResults();
-      haptic();
-      return;
-    }
+    if (action === 'open') { openDish(key); return; }
     const payload = getPayload(key);
     if (action === 'copy_store') {
       copyText(storeShoppingText(payload.lines), 'Список для магазина скопирован — вставьте в приложение');
       return;
     }
+    if (action === 'guide') {
+      openGuide(payload.title, payload.lines);
+      return;
+    }
     const text = shoppingText(payload.title, payload.lines, payload.total);
     if (action === 'copy') copyText(text);
     if (action === 'share') shareText(text);
+  });
+
+  // Детальная карточка блюда
+  function closeDish() { $('#dishBackdrop').hidden = true; }
+  $('#closeDish').addEventListener('click', closeDish);
+  $('#dishBackdrop').addEventListener('click', (e) => { if (e.target === $('#dishBackdrop')) closeDish(); });
+  $('#dishBody').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-dish]');
+    if (!btn || !state.dishKey) return;
+    const payload = getPayload(state.dishKey);
+    const kind = btn.dataset.dish;
+    if (kind === 'copy_store') copyText(storeShoppingText(payload.lines), 'Список для магазина скопирован');
+    else if (kind === 'guide') { closeDish(); openGuide(payload.title, payload.lines); }
+    else if (kind === 'copy') copyText(shoppingText(payload.title, payload.lines, payload.total));
+    else if (kind === 'share') shareText(shoppingText(payload.title, payload.lines, payload.total));
+  });
+  // Кнопки рекламных карточек
+  document.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ad-click]');
+    if (!btn) return;
+    const slot = btn.dataset.adClick;
+    const ad = window.PovareskaAds?.slots?.[slot];
+    if (ad?.url) {
+      window.PovareskaAds.onClick?.(slot, ad);
+      if (tg?.openLink) tg.openLink(ad.url);
+      else window.open(ad.url, '_blank', 'noopener');
+    } else {
+      toast('Рекламный слот готов к размещению партнёра');
+    }
+  });
+
+  $('#closeGuide').addEventListener('click', closeGuide);
+  $('#guideBackdrop').addEventListener('click', (e) => {
+    if (e.target === $('#guideBackdrop')) closeGuide();
+  });
+  $('#guideBody').addEventListener('click', async (e) => {
+    const g = state.guide;
+    if (!g) return;
+    if (e.target.id === 'guideNext') { guideAdvance(); return; }
+    if (e.target.id === 'guideSkip') {
+      g.index++;
+      renderGuide();
+      return;
+    }
+    if (e.target.id === 'guideRestart') {
+      g.index = 0; g.done.clear(); renderGuide(); return;
+    }
+    if (e.target.id === 'guideCopyAll') {
+      copyText(g.items.map((i) => `${i.name} — ${i.label}`).join('\n'));
+      return;
+    }
+    if (e.target.id === 'guideSearch') {
+      const item = g.items[g.index];
+      if (!item) return;
+      await copyText(item.name, `«${item.name}» скопирован — найдите в магазине`);
+      const base = STORE_SEARCH[state.store_id] || STORE_SEARCH.pyaterochka;
+      const url = base + encodeURIComponent(item.name);
+      if (tg?.openLink) tg.openLink(url);
+      else window.open(url, '_blank', 'noopener');
+    }
+  });
+  tg?.BackButton?.onClick?.(() => { if (state.guide) closeGuide(); });
+
+  // Быстрый выбор темы
+  const THEMES = [
+    { id: 'light', ico: '☀️', label: 'Светлая' },
+    { id: 'dark', ico: '🌙', label: 'Тёмная' },
+    { id: 'festive', ico: '🎄', label: 'Новогодняя' },
+  ];
+  function renderThemeSheet() {
+    const cur = currentTheme();
+    $('#themeBody').innerHTML = `<div class="theme-picker">
+      ${THEMES.map((t) => `<button class="theme-btn ${t.id === cur ? 'active' : ''}" data-theme="${t.id}">
+        <span class="theme-ico">${t.ico}</span><span>${t.label}</span>
+      </button>`).join('')}
+    </div>
+    <div class="hint">В новогодней теме проводьте пальцем по снегу, а при встряхивании экран засыпает целиком.</div>
+    <div class="sheet-actions"><button class="ghost-btn" id="themeStormBtn">${Icon('snow', 16)} Засыпать снегом</button></div>`;
+  }
+  function openThemeSheet() { $('#themeBackdrop').hidden = false; renderThemeSheet(); }
+  function closeThemeSheet() { $('#themeBackdrop').hidden = true; }
+  $('#themeBtn').addEventListener('click', openThemeSheet);
+  $('#closeTheme').addEventListener('click', closeThemeSheet);
+  $('#themeBackdrop').addEventListener('click', (e) => { if (e.target === $('#themeBackdrop')) closeThemeSheet(); });
+  $('#themeBody').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-theme]');
+    if (btn) { setTheme(btn.dataset.theme); renderThemeSheet(); haptic(); return; }
+    if (e.target.id === 'themeStormBtn') {
+      if (!document.body.classList.contains('festive')) setTheme('festive');
+      window.__povareskaSnow?.requestMotion?.();
+      window.__povareskaSnow?.storm?.();
+      closeThemeSheet();
+    }
+  });
+
+  $('#searchToggle').addEventListener('click', () => {
+    const input = $('#dishSearch');
+    input.hidden = !input.hidden;
+    if (!input.hidden) input.focus();
+    else { input.value = ''; state.dishQuery = ''; if (state.result) renderResults(); }
+  });
+
+  // Плавающая нижняя навигация
+  document.querySelectorAll('.nav-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b === btn));
+      const target = btn.dataset.nav;
+      if (target === 'top') window.scrollTo({ top: 0, behavior: 'smooth' });
+      else if (target === 'results') $('#resultsSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      else openSheet();
+      haptic();
+    });
   });
 
   $('#settingsBtn').addEventListener('click', openSheet);
@@ -879,6 +1221,8 @@
     }
     initSnow();
     initGarland();
+    renderAds();
+    renderThemeSheet();
     try {
       await window.PovareskaEngine.load();
       const data = await api('/api/bootstrap');

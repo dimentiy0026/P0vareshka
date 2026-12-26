@@ -3,105 +3,102 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b1730">
+  <meta name="theme-color" content="#0a1c17">
   <title>Поварёшка — что приготовить на ваш бюджет</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='52'%3E%F0%9F%8D%B3%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%230d1916'/%3E%3Cpath d='M12 32h40c0 12-9 20-20 20S12 44 12 32Z' fill='none' stroke='%23f2cb8c' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M24 22c0-4 3-5 3-9M32 22c0-4 3-5 3-9M40 22c0-4 3-5 3-9' fill='none' stroke='%23f2cb8c' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body class="festive">
-  <div class="yarn-ball y1" aria-hidden="true"></div>
-  <div class="yarn-ball y2" aria-hidden="true"></div>
-  <div class="yarn-ball y3" aria-hidden="true"></div>
-  <div class="yarn-ball y4" aria-hidden="true"></div>
-  <div class="yarn-ball y5" aria-hidden="true"></div>
   <canvas id="snowCanvas" aria-hidden="true"></canvas>
 
   <div class="app">
     <header class="topbar">
-      <div class="garland" id="garland" aria-hidden="true"></div>
-      <div class="topbar-row">
-        <div>
-          <div class="holiday-kicker">✦ НОВОГОДНИЙ СЕЗОН · 2027 ✦</div>
-          <h1>Поварёшка <span class="wave">🎄</span></h1>
-          <p class="subtitle" id="greeting">Что приготовить на ваш бюджет — 146 рецептов с фото</p>
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark" id="brandMark"></span>
+          <div class="brand-text">
+            <div class="holiday-kicker" id="holidayKicker">Новогодний стол · 2027</div>
+            <div class="brand-name">Поварёшка</div>
+            <div class="subtitle" id="greeting">Что приготовить на ваш бюджет</div>
+          </div>
         </div>
-        <button class="icon-btn" id="settingsBtn" aria-label="Настройки цен">⚙️</button>
+        <div class="topbar-actions">
+          <button class="icon-btn" id="themeBtn" aria-label="Тема оформления"></button>
+          <button class="icon-btn" id="settingsBtn" aria-label="Цены и настройки"></button>
+        </div>
       </div>
-      <div class="source-badge" id="sourceBadge">Загрузка цен…</div>
-      <svg class="snow-edge" viewBox="0 0 640 34" preserveAspectRatio="none" aria-hidden="true">
-        <defs>
-          <pattern id="knitEdge" width="14" height="12" patternUnits="userSpaceOnUse">
-            <path d="M1 0 Q4 11 7 0 M8 0 Q11 11 14 0" fill="none" stroke="#6f93c8" stroke-opacity="0.7" stroke-width="1.6"/>
-          </pattern>
-        </defs>
-        <path d="M0,22 Q80,4 160,20 T320,18 T480,22 T640,14 L640,34 L0,34 Z" fill="#f3f7ff" opacity="0.92"/>
-        <path d="M0,22 Q80,4 160,20 T320,18 T480,22 T640,14 L640,34 L0,34 Z" fill="url(#knitEdge)"/>
-        <path d="M0,28 Q100,16 200,27 T400,25 T640,22 L640,34 L0,34 Z" fill="#dbe8ff" opacity="0.6"/>
-      </svg>
+      <div class="source-badge" id="sourceBadge">Загрузка…</div>
     </header>
 
     <main class="content">
-      <section class="panel">
-        <div class="field">
-          <div class="field-head">
-            <label>Сколько гостей за столом</label>
-            <span class="hint" id="guestHint">на 4 персоны</span>
+      <!-- Редакционный главный экран -->
+      <section class="feature" id="hero"></section>
+
+      <!-- Компактная панель управления -->
+      <section class="dock">
+        <div class="dock-grid">
+          <div class="dock-cell">
+            <div class="dock-label" id="guestsLabel"></div>
+            <div class="stepper">
+              <button class="step-btn" id="guestsMinus" aria-label="Меньше"></button>
+              <div class="step-value"><span id="guestsValue">4</span> <small>чел.</small></div>
+              <button class="step-btn" id="guestsPlus" aria-label="Больше"></button>
+            </div>
+            <input type="range" id="guestsRange" min="1" max="20" value="4" class="range" hidden>
+            <div class="chips mini" id="guestPresets"></div>
           </div>
-          <div class="stepper">
-            <button class="step-btn" id="guestsMinus" aria-label="Меньше">−</button>
-            <div class="step-value"><span id="guestsValue">4</span> <small>чел.</small></div>
-            <button class="step-btn" id="guestsPlus" aria-label="Больше">+</button>
+          <div class="dock-cell">
+            <div class="dock-label" id="budgetLabel"></div>
+            <div class="budget-input-wrap">
+              <input id="budgetInput" type="number" inputmode="numeric" min="100" max="100000" step="50" value="1500">
+              <span class="currency">₽</span>
+            </div>
+            <div class="chips" id="budgetChips"></div>
           </div>
-          <input type="range" id="guestsRange" min="1" max="20" value="4" class="range">
-          <div class="chips mini" id="guestPresets"></div>
         </div>
 
-        <div class="field">
-          <label>Магазин</label>
-          <div class="store-grid" id="storeGrid"></div>
+        <div class="dock-label" id="storeLabel"></div>
+        <div class="store-grid" id="storeGrid"></div>
+
+        <div class="filters-row" id="filtersRow">
+          <button class="filter-chip holiday-chip" data-filter="holiday">Новогодний стол</button>
+          <button class="filter-chip" data-filter="fast">До 20 мин</button>
+          <button class="filter-chip" data-filter="vegetarian">Без мяса</button>
+          <button class="filter-chip" data-filter="kid">Для детей</button>
+          <button class="filter-chip" data-filter="salad_mayo">Салат с майонезом</button>
+          <button class="filter-chip" data-filter="salad_nomayo">Без майонеза</button>
         </div>
 
-        <div class="field">
-          <div class="field-head">
-            <label for="budgetInput">Бюджет на весь стол</label>
-            <span class="hint" id="perGuestHint">500 ₽ / чел.</span>
-          </div>
-          <div class="budget-input-wrap">
-            <input id="budgetInput" type="number" inputmode="numeric" min="100" max="100000" step="50" value="1500">
-            <span class="currency">₽</span>
-          </div>
-          <div class="chips" id="budgetChips"></div>
-          <input type="search" id="dishSearch" class="dish-search" placeholder="🔍 Найти блюдо или ингредиент…">
+        <div class="dock-foot">
+          <label class="switch-row">
+            <input type="checkbox" id="pantryToggle">
+            <span class="switch-track"></span>
+            <span id="pantryLabel">Учитывать продукты дома</span>
+          </label>
+          <button class="primary-btn" id="cookBtn"></button>
         </div>
-
-        <div class="filters-row">
-          <button class="filter-chip holiday-chip" data-filter="holiday">🎄 Новогодний стол</button>
-          <button class="filter-chip" data-filter="fast">⚡ До 20 мин</button>
-          <button class="filter-chip" data-filter="vegetarian">🥬 Без мяса</button>
-          <button class="filter-chip" data-filter="kid">🧒 Для детей</button>
-          <button class="filter-chip" data-filter="salad_mayo">🥣 Салат с майонезом</button>
-          <button class="filter-chip" data-filter="salad_nomayo">🌿 Без майонеза</button>
-        </div>
-        <div class="category-chips" id="categoryChips"></div>
-        <label class="switch-row">
-          <input type="checkbox" id="pantryToggle">
-          <span class="switch-track"></span>
-          <span>Учитывать соль, сахар, муку и масло</span>
-        </label>
-
-        <button class="primary-btn" id="cookBtn">✨ Подобрать блюда</button>
       </section>
 
+      <!-- Короткая сводка по магазинам -->
       <section class="compare" id="compareSection" hidden>
-        <div class="section-title">Где выгоднее купить <span id="compareSub"></span></div>
+        <div class="insight-head" id="compareHead"></div>
         <div class="compare-row" id="compareRow"></div>
       </section>
 
+      <!-- Нативная реклама: слот 1 -->
+      <div class="ad-slot" id="adTop"></div>
+
       <section class="results" id="resultsSection" hidden>
-        <div class="hero" id="hero"></div>
-        <div class="results-heading">Блюда <span id="recipesCount"></span></div>
+        <div class="results-toolbar">
+          <div class="results-title">Блюда <span id="recipesCount"></span></div>
+          <button class="icon-btn sm" id="searchToggle" aria-label="Поиск блюда"></button>
+        </div>
+        <input type="search" id="dishSearch" class="dish-search" placeholder="Найти блюдо или продукт…" hidden>
+        <div class="category-chips" id="categoryChips"></div>
         <div id="resultsList" class="cards"></div>
+        <!-- Нативная реклама: слот 3 -->
+        <div class="ad-slot" id="adBottom"></div>
       </section>
 
       <div class="footer-note">
@@ -111,20 +108,65 @@
     </main>
   </div>
 
+  <!-- Шторка настроек -->
   <div class="sheet-backdrop" id="sheetBackdrop" hidden>
     <div class="sheet">
       <div class="sheet-handle"></div>
       <div class="sheet-head">
-        <h2>⚙️ Цены и оформление</h2>
-        <button class="icon-btn" id="closeSheet" aria-label="Закрыть">✕</button>
+        <h2>Настройки</h2>
+        <button class="icon-btn sm" id="closeSheet" aria-label="Закрыть"></button>
       </div>
       <div class="sheet-body" id="sheetBody"></div>
     </div>
   </div>
 
+  <!-- Быстрый выбор темы -->
+  <div class="sheet-backdrop" id="themeBackdrop" hidden>
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2>Оформление</h2>
+        <button class="icon-btn sm" id="closeTheme" aria-label="Закрыть"></button>
+      </div>
+      <div class="sheet-body" id="themeBody"></div>
+    </div>
+  </div>
+
+  <!-- Детальная карточка блюда -->
+  <div class="sheet-backdrop" id="dishBackdrop" hidden>
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2 id="dishSheetTitle">Блюдо</h2>
+        <button class="icon-btn sm" id="closeDish" aria-label="Закрыть"></button>
+      </div>
+      <div class="sheet-body" id="dishBody"></div>
+    </div>
+  </div>
+
+  <!-- Пошаговое добавление в магазин -->
+  <div class="sheet-backdrop" id="guideBackdrop" hidden>
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-head">
+        <h2>Добавить в магазин по одному</h2>
+        <button class="icon-btn sm" id="closeGuide" aria-label="Закрыть"></button>
+      </div>
+      <div class="sheet-body" id="guideBody"></div>
+    </div>
+  </div>
+
+  <nav class="bottom-nav" id="bottomNav" aria-label="Навигация">
+    <button class="nav-btn active" data-nav="top"></button>
+    <button class="nav-btn" data-nav="results"></button>
+    <button class="nav-btn" data-nav="settings"></button>
+  </nav>
+
   <div class="toast" id="toast"></div>
+  <script src="icons.js"></script>
   <script src="photos.js"></script>
   <script src="engine.js"></script>
+  <script src="ads.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
